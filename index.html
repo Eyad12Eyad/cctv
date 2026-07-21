@@ -178,14 +178,28 @@ const COMPRESSION_TYPES = { h264:'H.264', h265:'H.265', h265plus:'H.265+ (Smart 
 const SHUTTER_SPEEDS = [50, 100, 250, 500, 1000, 2000, 4000];
 /* أنواع تقليل الضوضاء الرقمي (Digital Noise Reduction) */
 const DNR_TYPES = { none:'بدون', dnr2d:'2D DNR', dnr3d:'3D DNR (أقوى في الإضاءة المنخفضة)' };
+/* نوع حساس الصورة (Sensor Type) */
+const SENSOR_TYPES = { cmos:'CMOS', pscmos:'Progressive Scan CMOS', bsicmos:'BSI-CMOS (أداء أفضل بالإضاءة المنخفضة)', ccd:'CCD' };
+/* نظام التركيز (Focus System) */
+const FOCUS_SYSTEMS = { fixed:'ثابت (Fixed Focus)', manual:'يدوي (Manual Focus)', autoOnce:'تلقائي عند التشغيل (Auto Focus)', motorizedAuto:'تلقائي كهربائي مستمر (Motorized Auto Focus)' };
+/* نظام توازن البياض (White Balance) */
+const WHITE_BALANCE_TYPES = { auto:'تلقائي (ATW)', manual:'يدوي (Manual)', outdoor:'خارجي (Outdoor)', indoor:'داخلي (Indoor)', sodium:'إضاءة صوديوم (Sodium Lamp)' };
+/* نمط التعريض الضوئي (Exposure Mode) */
+const EXPOSURE_MODES = { auto:'تلقائي (Auto)', manual:'يدوي (Manual)', shutterPriority:'أولوية الغالق (Shutter Priority)', irisPriority:'أولوية الفتحة (Iris Priority)' };
 /* مادة هيكل جسم الكاميرا — تؤثر على المتانة ومقاومة البيئات القاسية */
 const HOUSING_MATERIALS = { plastic:'بلاستيك مقوى (ABS)', aluminum:'سبيكة ألمنيوم', metal:'معدن/حديد مطلي', stainless:'ستانلس ستيل (بيئات بحرية/كيميائية)' };
 /* تصنيف مقاومة التخريب/الصدمات (Vandal Resistance) */
 const VANDAL_RATINGS = { none:'غير محدد', ik08:'IK08', ik10:'IK10 (مقاومة تخريب عالية)' };
 /* المواصفات الافتراضية المطلوبة عند إضافة كاميرا جديدة — تطابق معايير القراءة الليلية/اللوحات: عدسة متحركة، حساس 1/2.8"، WDR، IR ≥30م ذكي، ONVIF، IP67 */
 const DEFAULT_CAM_SPECS = {
+  /* المواصفات 1-20 المطلوبة للكاميرات */
+  effectivePixels:'4.0 ميجابكسل (2688×1520)', sensorType:'pscmos', pixelPitchUm:2.9,
   lensType:'varifocal', lensMin:5, lensMax:50,
-  sensorSize:'1/2.8', wdr:true, irRange:30, smartIR:true, onvif:true, ipRating:'IP67',
+  sensorSize:'1/2.8', focusSystem:'motorizedAuto', opticalZoomRatio:'—',
+  shutterSpeedRange:'1/1 – 1/100000 ثانية', maxGainDb:32,
+  whiteBalance:'auto', exposureMode:'auto', exposureCompensation:0,
+  wdr:true, wdrStrengthDb:120, hlc:false,
+  irRange:30, smartIR:true, onvif:true, ipRating:'IP67',
   /* مواصفات إضافية لقراءة لوحات المركبات بدقة (ANPR Grade) */
   lensMount:'csmount', motorizedZoom:true,
   shutterMode:'manual', shutterSpeed:1000, aperture:1.6,
@@ -2299,34 +2313,74 @@ function renderRightPanel(){
           <div class="kv">استهلاك الكاميرا <b>${c.watts!=null?c.watts:CAMERA_TYPES[c.type].watts} W</b></div>
           ${c.catalogZoom ? `<div class="kv">تكبير بصري (من الكتالوج) <b>${escHtml(c.catalogZoom)}</b></div>` : ''}
           <div class="field"><label>السعر التقديري ($) — لهذه الكاميرا بالذات</label><input type="number" id="pPrice" value="${c.price!=null?c.price:(project.prices.cameras[c.type]||0)}" step="1"></div>
-          <div style="border-top:1px solid rgba(255,255,255,.12);margin:12px 0 8px;padding-top:8px;font-weight:600;">🔧 المواصفات الفنية (عدسة / حساس / رؤية ليلية / توافقية)</div>
-          <div class="field"><label>نوع العدسة (Lens)</label>
+          <div style="border-top:1px solid rgba(255,255,255,.12);margin:12px 0 8px;padding-top:8px;font-weight:600;">🔧 المواصفات الفنية (1–20) — عدسة / حساس / رؤية ليلية / توافقية</div>
+          <div class="field"><label>1. دقة الحساس الفعالة (Effective Pixels)</label><input type="text" id="pEffPixels" value="${escAttr(c.effectivePixels||'4.0 ميجابكسل (2688×1520)')}"></div>
+          <div class="row2">
+            <div class="field"><label>2. حجم حساس الصورة (Sensor Size)</label>
+              <select id="pSensor">${SENSOR_SIZES.map(s=>`<option value="${s}" ${(c.sensorSize||'1/2.8')===s?'selected':''}>${s}"</option>`).join('')}</select>
+            </div>
+            <div class="field"><label>3. نوع حساس الصورة (Sensor Type)</label>
+              <select id="pSensorType">${Object.entries(SENSOR_TYPES).map(([k,v])=>`<option value="${k}" ${(c.sensorType||'pscmos')===k?'selected':''}>${v}</option>`).join('')}</select>
+            </div>
+          </div>
+          <div class="field"><label>4. حجم البكسل الفردي (Pixel Pitch µm)</label><input type="number" id="pPixelPitch" value="${c.pixelPitchUm!=null?c.pixelPitchUm:2.9}" step="0.1" min="0.5"></div>
+          <div class="field"><label>5. نوع العدسة (Lens Type)</label>
             <select id="pLensType">${Object.entries(LENS_TYPES).map(([k,v])=>`<option value="${k}" ${(c.lensType||'varifocal')===k?'selected':''}>${v.label}</option>`).join('')}</select>
           </div>
           <div class="row2">
-            <div class="field"><label>أقل بعد بؤري (mm)</label><input type="number" id="pLensMin" value="${c.lensMin!=null?c.lensMin:5}" step="0.5" ${(c.lensType||'varifocal')==='fixed'?'disabled':''}></div>
-            <div class="field"><label>أعلى بعد بؤري (mm)</label><input type="number" id="pLensMax" value="${c.lensMax!=null?c.lensMax:50}" step="0.5" ${(c.lensType||'varifocal')==='fixed'?'disabled':''}></div>
+            <div class="field"><label>6. البعد البؤري الأدنى (mm)</label><input type="number" id="pLensMin" value="${c.lensMin!=null?c.lensMin:5}" step="0.5" ${(c.lensType||'varifocal')==='fixed'?'disabled':''}></div>
+            <div class="field"><label>7. البعد البؤري الأقصى (mm)</label><input type="number" id="pLensMax" value="${c.lensMax!=null?c.lensMax:50}" step="0.5" ${(c.lensType||'varifocal')==='fixed'?'disabled':''}></div>
           </div>
-          <div class="field"><label>حساس الصورة (Image Sensor)</label>
-            <select id="pSensor">${SENSOR_SIZES.map(s=>`<option value="${s}" ${(c.sensorSize||'1/2.8')===s?'selected':''}>${s}"</option>`).join('')}</select>
+          <div class="hint" style="margin-bottom:8px;">8. فتحة العدسة القصوى (Max Aperture) و 9. نوع مثبت العدسة (Lens Mount) — أدناه ضمن قسم قراءة اللوحات</div>
+          <div class="row2">
+            <div class="field"><label>10. نظام التركيز (Focus System)</label>
+              <select id="pFocusSystem">${Object.entries(FOCUS_SYSTEMS).map(([k,v])=>`<option value="${k}" ${(c.focusSystem||'motorizedAuto')===k?'selected':''}>${v}</option>`).join('')}</select>
+            </div>
+            <div class="field"><label>11. مدى الزوم البصري (Optical Zoom)</label><input type="text" id="pOpticalZoom" value="${escAttr(c.opticalZoomRatio || c.catalogZoom || '—')}" placeholder="مثال: 5-50mm 10x"></div>
           </div>
-          <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pWDR" ${c.wdr!==false?'checked':''}> WDR — نطاق ديناميكي عالي (لمواجهة إبهار المصابيح)</label>
+          <div class="hint" style="margin-bottom:8px;">12. أقصى زوم رقمي (Digital Zoom Limit) — أدناه ضمن قسم الصورة والرؤية الليلية | 13. نطاق سرعة الغالق — أدناه ضمن قسم قراءة اللوحات</div>
+          <div class="field"><label>14. الحد الأقصى للكسب (Max Gain, dB)</label><input type="number" id="pMaxGain" value="${c.maxGainDb!=null?c.maxGainDb:32}" step="1" min="0"></div>
+          <div class="row2">
+            <div class="field"><label>15. نظام توازن البياض (White Balance)</label>
+              <select id="pWhiteBalance">${Object.entries(WHITE_BALANCE_TYPES).map(([k,v])=>`<option value="${k}" ${(c.whiteBalance||'auto')===k?'selected':''}>${v}</option>`).join('')}</select>
+            </div>
+            <div class="field"><label>16. نمط التعريض الضوئي (Exposure Mode)</label>
+              <select id="pExposureMode">${Object.entries(EXPOSURE_MODES).map(([k,v])=>`<option value="${k}" ${(c.exposureMode||'auto')===k?'selected':''}>${v}</option>`).join('')}</select>
+            </div>
+          </div>
+          <div class="field"><label>17. قيمة تعويض التعريض (Exposure Compensation, EV)</label><input type="number" id="pExposureComp" value="${c.exposureCompensation!=null?c.exposureCompensation:0}" step="0.1" min="-3" max="3"></div>
+          <div class="row2">
+            <div class="field" style="display:flex;align-items:center;gap:8px;">
+              <label class="chk" style="margin:0;"><input type="checkbox" id="pWDR" ${c.wdr!==false?'checked':''}> 18. WDR — نطاق ديناميكي عالي</label>
+            </div>
+            <div class="field"><label>قوة WDR (dB)</label><input type="number" id="pWdrStrength" value="${c.wdrStrengthDb!=null?c.wdrStrengthDb:120}" step="1" min="0" ${c.wdr===false?'disabled':''}></div>
+          </div>
+          <div class="hint" style="margin-bottom:8px;">19. نظام تعويض الإضاءة الخلفية (BLC) — أدناه ضمن قسم قراءة اللوحات</div>
+          <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pHLC" ${c.hlc?'checked':''}> 20. HLC — تعويض الإضاءة العالية (لمواجهة أضواء السيارات/الكشافات المباشرة)</label>
           <div class="field"><label>مدى الأشعة تحت الحمراء IR (م)</label><input type="number" id="pIR" value="${c.irRange!=null?c.irRange:30}" step="1" min="0"></div>
           <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pSmartIR" ${c.smartIR!==false?'checked':''}> Smart IR (إضاءة ليلية ذكية)</label>
+          <div class="field"><label>طول موجة الأشعة تحت الحمراء (IR Wavelength)</label>
+            <select id="pIRWavelength">
+              <option value="850nm" ${(c.irWavelength||'850nm')==='850nm'?'selected':''}>850 نانومتر (وهج خفيف مرئي)</option>
+              <option value="940nm" ${(c.irWavelength||'850nm')==='940nm'?'selected':''}>940 نانومتر (غير مرئي تمامًا)</option>
+            </select>
+          </div>
           <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pONVIF" ${c.onvif!==false?'checked':''}> متوافقة مع ONVIF</label>
+          <div class="field"><label>بروتوكولات الشبكة المدعومة (Network Protocols)</label><input type="text" id="pNetworkProtocols" value="${escAttr(c.networkProtocols||'TCP/IP, HTTP, HTTPS, RTSP, UDP, FTP, DHCP, DNS, NTP, SMTP')}"></div>
           <div class="field"><label>تصنيف مقاومة الغبار/الماء (IP Rating)</label>
             <select id="pIPRating">${Object.entries(IP_RATINGS).map(([k,v])=>`<option value="${k}" ${(c.ipRating||'IP67')===k?'selected':''}>${v}</option>`).join('')}</select>
           </div>
-          <div style="border-top:1px solid rgba(255,255,255,.12);margin:12px 0 8px;padding-top:8px;font-weight:600;">🚗 معايير قراءة اللوحات المركبات (ANPR Grade)</div>
+          <div style="border-top:1px solid rgba(255,255,255,.12);margin:12px 0 8px;padding-top:8px;font-weight:600;">🚗 معايير قراءة اللوحات المركبات (ANPR Grade) — يشمل 8. فتحة العدسة، 9. مثبت العدسة، 13. سرعة الغالق، 19. BLC</div>
           ${(() => { const ppf10 = computePPF(c.resolution, hfovDeg, 10); const ok = ppf10>=250;
             return `<div class="kv">معيار البكسل لكل متر (PPF) عند 10م <b style="color:${ok?'#3ddc97':'#ff6b6b'}">${ppf10.toFixed(0)} px/م</b></div>
             ${ok ? `<div class="hint">✅ يفي بمعيار قراءة الحروف/الأرقام (≥250 px/م عند 10م)</div>` : `<div class="warn-text">⚠️ أقل من 250 px/م — قلّل زاوية الرؤية الأفقية أو ارفع الدقة أو قرّب الكاميرا لضمان وضوح اللوحة</div>`}`; })()}
           <div class="row2">
-            <div class="field"><label>فتحة العدسة (F-number)</label><input type="number" id="pAperture" value="${c.aperture!=null?c.aperture:1.6}" step="0.1" min="0.8"></div>
-            <div class="field"><label>نوع قاعدة العدسة (Lens Mount)</label>
+            <div class="field"><label>8. فتحة العدسة القصوى (Max Aperture / F-number)</label><input type="number" id="pAperture" value="${c.aperture!=null?c.aperture:1.6}" step="0.1" min="0.8"></div>
+            <div class="field"><label>9. نوع مثبت العدسة (Lens Mount)</label>
               <select id="pLensMount">${Object.entries(LENS_MOUNT_TYPES).map(([k,v])=>`<option value="${k}" ${(c.lensMount||'csmount')===k?'selected':''}>${v}</option>`).join('')}</select>
             </div>
           </div>
+          <div class="field"><label>13. نطاق سرعة الغالق (Shutter Speed Range)</label><input type="text" id="pShutterRange" value="${escAttr(c.shutterSpeedRange||'1/1 – 1/100000 ثانية')}"></div>
           <div class="field"><label>وضع سرعة الغالق (Shutter)</label>
             <select id="pShutterMode">
               <option value="auto" ${(c.shutterMode||'manual')==='auto'?'selected':''}>أوتوماتيكي (Auto)</option>
@@ -2343,18 +2397,49 @@ function renderRightPanel(){
             </div>
             <div class="field"><label>معدل البت (Bitrate Kbps)</label><input type="number" id="pBitrate" value="${c.bitrateKbps!=null?c.bitrateKbps:4096}" step="256" min="512"></div>
           </div>
-          <div class="field"><label>الإطارات في الثانية (FPS)</label><input type="number" id="pFPS" value="${c.fps!=null?c.fps:25}" step="1" min="1" max="60"></div>
+          <div class="row2">
+            <div class="field"><label>الإطارات في الثانية — البث الرئيسي (Main Stream FPS)</label><input type="number" id="pFPS" value="${c.fps!=null?c.fps:25}" step="1" min="1" max="60"></div>
+            <div class="field"><label>نظام التحكم بالبت (Bitrate Control)</label>
+              <select id="pBitrateControl">
+                <option value="cbr" ${(c.bitrateControl||'vbr')==='cbr'?'selected':''}>CBR — ثابت</option>
+                <option value="vbr" ${(c.bitrateControl||'vbr')==='vbr'?'selected':''}>VBR — متغيّر</option>
+              </select>
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>دقة البث الثانوي (Sub Stream Resolution)</label>
+              <select id="pSubRes">${Object.entries(RESOLUTIONS).map(([k,v])=>`<option value="${k}" ${(c.subResolution||'720p')===k?'selected':''}>${v.label}</option>`).join('')}</select>
+            </div>
+            <div class="field"><label>معدل إطارات البث الثانوي (Sub Stream FPS)</label><input type="number" id="pSubFPS" value="${c.subFps!=null?c.subFps:15}" step="1" min="1" max="60"></div>
+          </div>
           <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pPoE" ${c.poe!==false?'checked':''}> تدعم PoE (تشغيل بسلك شبكة واحد)</label>
-          <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pBLC" ${c.blc!==false?'checked':''}> BLC — تعويض الإضاءة الخلفية (لمواجهة أضواء السيارات الأمامية)</label>
+          <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pBLC" ${c.blc!==false?'checked':''}> 19. BLC — نظام تعويض الإضاءة الخلفية (لمواجهة أضواء السيارات الأمامية)</label>
 
           <div style="border-top:1px solid rgba(255,255,255,.12);margin:12px 0 8px;padding-top:8px;font-weight:600;">🌗 تفاصيل إضافية للصورة والرؤية الليلية</div>
           <div class="row2">
-            <div class="field"><label>زوم رقمي (Digital Zoom ×)</label><input type="number" id="pDigitalZoom" value="${c.digitalZoom!=null?c.digitalZoom:16}" step="1" min="1"></div>
+            <div class="field"><label>12. أقصى زوم رقمي (Digital Zoom ×)</label><input type="number" id="pDigitalZoom" value="${c.digitalZoom!=null?c.digitalZoom:16}" step="1" min="1"></div>
             <div class="field"><label>تقليل الضوضاء (DNR)</label><select id="pDNR">${Object.entries(DNR_TYPES).map(([k,v])=>`<option value="${k}" ${(c.dnr||'dnr3d')===k?'selected':''}>${v}</option>`).join('')}</select></div>
           </div>
           <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pICR" ${c.icr!==false?'checked':''}> ICR — فلتر قص الأشعة تحت الحمراء (تبديل تلقائي ألوان/أبيض-أسود ليلًا)</label>
           <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pDefog" ${c.defog?'checked':''}> Defog — إزالة الضباب الرقمية</label>
           <label class="chk" style="margin-bottom:8px;"><input type="checkbox" id="pEIS" ${c.eis?'checked':''}> EIS — تثبيت الصورة إلكترونيًا (لمواقع الاهتزاز/الأعمدة)</label>
+
+          <div style="border-top:1px solid rgba(255,255,255,.12);margin:12px 0 8px;padding-top:8px;font-weight:600;">🎯 تحليل الصورة والخصوصية</div>
+          <div class="row2">
+            <label class="chk"><input type="checkbox" id="pROI" ${c.roi?'checked':''}> منطقة الاهتمام (ROI) مفعّلة</label>
+            <label class="chk"><input type="checkbox" id="pPrivacyMask" ${c.privacyMask?'checked':''}> منطقة قناع الخصوصية (Privacy Mask) مفعّلة</label>
+          </div>
+          <div class="field"><label>إعدادات النص المتراكب (OSD Settings)</label><input type="text" id="pOSD" value="${escAttr(c.osdSettings||'اسم الكاميرا + التاريخ/الوقت')}"></div>
+          <div class="row2">
+            <label class="chk" style="align-self:flex-end;"><input type="checkbox" id="pMotionDetection" ${c.motionDetection!==false?'checked':''}> كشف الحركة مفعّل</label>
+            <div class="field"><label>حساسية كشف الحركة (Motion Sensitivity)</label>
+              <select id="pMotionSensitivity">
+                <option value="low" ${(c.motionSensitivity||'medium')==='low'?'selected':''}>منخفضة</option>
+                <option value="medium" ${(c.motionSensitivity||'medium')==='medium'?'selected':''}>متوسطة</option>
+                <option value="high" ${(c.motionSensitivity||'medium')==='high'?'selected':''}>عالية</option>
+              </select>
+            </div>
+          </div>
 
           <div style="border-top:1px solid rgba(255,255,255,.12);margin:12px 0 8px;padding-top:8px;font-weight:600;">🔊 الصوت ومنافذ الإنذار (I/O)</div>
           <div class="row2">
@@ -2382,6 +2467,7 @@ function renderRightPanel(){
             <div class="field"><label>مقاومة التخريب (Vandal)</label><select id="pVandal">${Object.entries(VANDAL_RATINGS).map(([k,v])=>`<option value="${k}" ${(c.vandalRating||'ik10')===k?'selected':''}>${v}</option>`).join('')}</select></div>
             <div class="field"><label>مقاومة الصواعق (Surge kV)</label><input type="number" id="pSurge" value="${c.surgeProtection!=null?c.surgeProtection:6}" step="1" min="0"></div>
           </div>
+          <div class="field"><label>جهد التشغيل (Operating Voltage)</label><input type="text" id="pOperatingVoltage" value="${escAttr(c.operatingVoltage||'DC12V / PoE 802.3af (48V)')}"></div>
           <div class="field"><label>مادة الهيكل (Housing)</label><select id="pHousing">${Object.entries(HOUSING_MATERIALS).map(([k,v])=>`<option value="${k}" ${(c.housingMaterial||'aluminum')===k?'selected':''}>${v}</option>`).join('')}</select></div>
           <div class="row2">
             <div class="field"><label>الوزن (كغم)</label><input type="number" id="pWeight" value="${c.weightKg!=null?c.weightKg:0.8}" step="0.05" min="0"></div>
@@ -2662,7 +2748,13 @@ function wirePropsEvents(f){
     ui.selected = null; rebuild(); renderRightPanel();
   });
 
-  const bindNum = (elId, obj, key)=>{ const el=document.getElementById(elId); if(el) el.addEventListener('input', ()=>{ obj[key]=parseFloat(el.value)||0; rebuild(); renderRightPanel(); }); };
+  // أثناء السحب/الكتابة المستمرة نكتفي بتحديث القيمة + rebuild (يحدّث المشهد ثلاثي الأبعاد وشاشة المراقبة فورًا)
+  // بدون إعادة بناء اللوحة كاملة، لأن ذلك كان يفقد تركيز الحقل (focus) ويحوّل التعديل إلى "ضغطة بضغطة".
+  // إعادة بناء اللوحة (لتحديث الإحصائيات المحسوبة كالتغطية/PPF) تتم فقط عند انتهاء التعديل (change: خروج من الحقل).
+  const bindNum = (elId, obj, key)=>{ const el=document.getElementById(elId); if(!el) return;
+    el.addEventListener('input', ()=>{ obj[key]=parseFloat(el.value)||0; rebuild(); });
+    el.addEventListener('change', ()=>{ renderRightPanel(); });
+  };
   const bindText = (elId, obj, key)=>{ const el=document.getElementById(elId); if(el) el.addEventListener('input', ()=>{ obj[key]=el.value; rebuild(); }); };
   const bindColor = (elId, obj, key)=>{ const el=document.getElementById(elId); if(el) el.addEventListener('input', ()=>{ obj[key]=el.value; rebuild(); }); };
   const bindSelect = (elId, obj, key)=>{ const el=document.getElementById(elId); if(el) el.addEventListener('change', ()=>{ obj[key]=el.value; rebuild(); renderRightPanel(); }); };
@@ -2712,8 +2804,13 @@ function wirePropsEvents(f){
     bindText('pName', c,'name'); bindSelect('pRes', c,'resolution');
     bindNum('pX', c,'x'); bindNum('pZ', c,'z'); bindNum('pY', c,'y'); bindNum('pPan', c,'panY'); bindNum('pTilt', c,'tilt');
     bindNum('pHfov', c,'hfov'); bindNum('pVfov', c,'vfov'); bindNum('pMaxRange', c,'maxRange'); bindNum('pPrice', c,'price');
+    bindText('pEffPixels', c,'effectivePixels'); bindSelect('pSensorType', c,'sensorType'); bindNum('pPixelPitch', c,'pixelPitchUm');
     bindSelect('pLensType', c,'lensType'); bindNum('pLensMin', c,'lensMin'); bindNum('pLensMax', c,'lensMax');
     bindSelect('pSensor', c,'sensorSize'); bindCheck('pWDR', c,'wdr'); bindNum('pIR', c,'irRange');
+    bindSelect('pFocusSystem', c,'focusSystem'); bindText('pOpticalZoom', c,'opticalZoomRatio');
+    bindNum('pMaxGain', c,'maxGainDb'); bindSelect('pWhiteBalance', c,'whiteBalance'); bindSelect('pExposureMode', c,'exposureMode');
+    bindNum('pExposureComp', c,'exposureCompensation'); bindNum('pWdrStrength', c,'wdrStrengthDb'); bindCheck('pHLC', c,'hlc');
+    bindText('pShutterRange', c,'shutterSpeedRange');
     bindCheck('pSmartIR', c,'smartIR'); bindCheck('pONVIF', c,'onvif'); bindSelect('pIPRating', c,'ipRating');
     bindNum('pAperture', c,'aperture'); bindSelect('pLensMount', c,'lensMount'); bindSelect('pShutterMode', c,'shutterMode');
     bindCheck('pMotorizedZoom', c,'motorizedZoom'); bindSelect('pCompression', c,'compression');
@@ -2724,6 +2821,11 @@ function wirePropsEvents(f){
     bindNum('pOpTempMin', c,'opTempMin'); bindNum('pOpTempMax', c,'opTempMax'); bindSelect('pVandal', c,'vandalRating'); bindNum('pSurge', c,'surgeProtection');
     bindSelect('pHousing', c,'housingMaterial'); bindNum('pWeight', c,'weightKg'); bindText('pDims', c,'dimMm');
     bindNum('pWarranty', c,'warrantyYears'); bindText('pCertifications', c,'certifications');
+    bindSelect('pIRWavelength', c,'irWavelength'); bindText('pNetworkProtocols', c,'networkProtocols');
+    bindSelect('pBitrateControl', c,'bitrateControl'); bindSelect('pSubRes', c,'subResolution'); bindNum('pSubFPS', c,'subFps');
+    bindCheck('pROI', c,'roi'); bindCheck('pPrivacyMask', c,'privacyMask'); bindText('pOSD', c,'osdSettings');
+    bindCheck('pMotionDetection', c,'motionDetection'); bindSelect('pMotionSensitivity', c,'motionSensitivity');
+    bindText('pOperatingVoltage', c,'operatingVoltage');
     const shutterSel = document.getElementById('pShutterSpeed');
     if(shutterSel) shutterSel.addEventListener('change', ()=>{ c.shutterSpeed = parseInt(shutterSel.value)||1000; rebuild(); renderRightPanel(); });
     const pmSel = document.getElementById('pMount');
@@ -2819,7 +2921,10 @@ function wirePropsEvents(f){
     const cab = selFloor.cables.find(c=>c.id===ui.selected.cableId);
     const wp = cab && (cab.waypoints||[]).find(w=>w.id===id);
     if(wp){
-      const bindWp = (elId,key)=>{ const el=document.getElementById(elId); if(el) el.addEventListener('input', ()=>{ wp[key]=parseFloat(el.value)||0; rebuildFloorGroup(floorIdx); renderRightPanel(); }); };
+      const bindWp = (elId,key)=>{ const el=document.getElementById(elId); if(!el) return;
+        el.addEventListener('input', ()=>{ wp[key]=parseFloat(el.value)||0; rebuildFloorGroup(floorIdx); });
+        el.addEventListener('change', ()=>{ renderRightPanel(); });
+      };
       bindWp('pX','x'); bindWp('pY','y'); bindWp('pZ','z');
     }
   }
